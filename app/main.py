@@ -49,3 +49,8 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 @app.get("/")
 def root() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/hex")
+def hex_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "hex.html")

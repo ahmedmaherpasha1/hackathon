@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     anthropic_api_key: str
     environment_id: str
     composio_api_key: str
+    hex_agent_id: str = ""
+    hex_vault_id: str = ""
 
     model_config = {"env_file": ".env"}
 

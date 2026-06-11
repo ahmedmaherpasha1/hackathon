@@ -9,6 +9,7 @@ from app.core.clickhouse import get_client
 logger = logging.getLogger(__name__)
 
 AGENT_ID = "agent_01RSHMAKBJiSYBU6Gpo9GsF1"
+HEX_AGENT_ID = settings.hex_agent_id or None
 
 
 def get_anthropic_client() -> Anthropic:

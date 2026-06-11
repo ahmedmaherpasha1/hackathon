@@ -22,7 +22,6 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            justify-content: space-between;
             padding: 20px 0;
             flex-shrink: 0;
         }
@@ -46,6 +45,32 @@
             font-weight: 500;
             letter-spacing: 0.3px;
         }
+        .sidebar-mid {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            flex: 1;
+            padding-top: 20px;
+        }
+        .sidebar-nav {
+            width: 56px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            padding: 8px 4px;
+            border-radius: 12px;
+            text-decoration: none;
+            color: #999;
+            transition: all 0.2s;
+        }
+        .sidebar-nav svg { width: 22px; height: 22px; fill: #999; }
+        .sidebar-nav span { font-size: 9px; font-weight: 500; }
+        .sidebar-nav:hover { background: #e8e8ea; color: #666; }
+        .sidebar-nav:hover svg { fill: #666; }
+        .sidebar-nav.active { background: #e0e0e2; color: #4A90D9; }
+        .sidebar-nav.active svg { fill: #4A90D9; }
         .sidebar-bottom {
             display: flex;
             flex-direction: column;
@@ -130,6 +155,23 @@
         }
         #setup h2 { font-size: 24px; margin-bottom: 4px; }
         #setup p { color: #888; font-size: 14px; max-width: 500px; text-align: center; }
+        .agent-option {
+            padding: 10px 20px;
+            background: #ffffff;
+            border: 1px solid #e0e0e2;
+            border-radius: 8px;
+            font-size: 13px;
+            cursor: pointer;
+            color: #666;
+            transition: all 0.2s;
+        }
+        .agent-option:hover { border-color: #4A90D9; color: #4A90D9; }
+        .agent-option.selected {
+            border-color: #4A90D9;
+            background: #f0f7ff;
+            color: #4A90D9;
+            font-weight: 600;
+        }
         #start-btn {
             padding: 12px 32px;
             background: #4A90D9;
@@ -439,7 +481,17 @@
                     <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
                 </svg>
             </div>
-            <span class="sidebar-brand-label">Analytics</span>
+            <span class="sidebar-brand-label">Platform</span>
+        </div>
+        <div class="sidebar-mid">
+            <a href="/" class="sidebar-nav active" title="Analytics Agent">
+                <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
+                <span>Analytics</span>
+            </a>
+            <a href="/hex" class="sidebar-nav" title="Hex Agent">
+                <svg viewBox="0 0 24 24"><path d="M17.2 3H6.8l-5.2 9 5.2 9h10.4l5.2-9-5.2-9zm-1.15 15.5H7.95L4.35 12l3.6-6.5h8.1l3.6 6.5-3.6 6.5z"/></svg>
+                <span>Hex</span>
+            </a>
         </div>
         <div class="sidebar-bottom">
             <button class="sidebar-btn" id="integrations-btn" onclick="toggleIntegrations()" title="Integrations">
@@ -533,6 +585,7 @@
     <script>
         let sessionId = null;
         let selectedProperty = null;
+        const selectedAgent = 'analytics';
         const connectedApps = new Set();
 
         function getUserId() {
@@ -804,7 +857,7 @@
                 const res = await fetch('/api/v1/chat/session', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({user_id: userId}),
+                    body: JSON.stringify({user_id: userId, agent_type: selectedAgent}),
                 });
                 if (!res.ok) {
                     const err = await safeJson(res);
@@ -812,6 +865,7 @@
                 }
                 const data = await safeJson(res);
                 sessionId = data.session_id;
+                localStorage.setItem('session_' + selectedAgent, sessionId);
 
                 document.getElementById('setup').style.display = 'none';
                 document.getElementById('chat-container').style.display = 'flex';
@@ -847,6 +901,7 @@
 
         async function newChat() {
             sessionId = null;
+            localStorage.removeItem('session_' + selectedAgent);
             document.getElementById('messages').innerHTML = '';
             document.getElementById('chat-container').style.display = 'none';
             document.getElementById('setup').style.display = 'flex';
@@ -995,13 +1050,13 @@
                 }
             } catch (e) { /* ignore */ }
 
-            try {
-                const sessRes = await fetch('/api/v1/chat/sessions/' + userId);
-                if (sessRes.ok) {
-                    const sessions = await safeJson(sessRes);
-                    const active = sessions.find(s => s.status === 'active');
-                    if (active) {
-                        sessionId = active.session_id;
+            // Only restore session for THIS agent type
+            const savedSession = localStorage.getItem('session_' + selectedAgent);
+            if (savedSession) {
+                try {
+                    const histRes = await fetch('/api/v1/chat/history/' + savedSession);
+                    if (histRes.ok) {
+                        sessionId = savedSession;
                         document.getElementById('setup').style.display = 'none';
                         document.getElementById('chat-container').style.display = 'flex';
                         document.getElementById('status').textContent = 'Restored';
@@ -1011,8 +1066,9 @@
                         document.getElementById('user-input').focus();
                         return;
                     }
-                }
-            } catch (e) { /* first load */ }
+                } catch (e) { /* session expired */ }
+                localStorage.removeItem('session_' + selectedAgent);
+            }
         }
         init();
     </script>

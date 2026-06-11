@@ -15,13 +15,21 @@ class AgentMessage:
     tool_name: str | None = None
 
 
-def create_session(client: Anthropic, environment_id: str) -> str:
-    session = client.beta.sessions.create(
-        agent=AGENT_ID,
-        environment_id=environment_id,
-        title="ClickHouse Analytics Session",
-    )
-    logger.info("Created session: %s", session.id)
+def create_session(
+    client: Anthropic,
+    environment_id: str,
+    agent_id: str | None = None,
+    vault_ids: list[str] | None = None,
+) -> str:
+    kwargs = {
+        "agent": agent_id or AGENT_ID,
+        "environment_id": environment_id,
+        "title": "Analytics Session",
+    }
+    if vault_ids:
+        kwargs["vault_ids"] = vault_ids
+    session = client.beta.sessions.create(**kwargs)
+    logger.info("Created session: %s (agent=%s)", session.id, kwargs["agent"])
     return session.id
 
 

@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 class SessionRequest(BaseModel):
     user_id: str = "default"
+    agent_type: str = "analytics"  # "analytics" or "hex"
 
 
 class ChatRequest(BaseModel):

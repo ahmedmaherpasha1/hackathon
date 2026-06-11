@@ -26,7 +26,16 @@ _session_users: dict[str, str] = {}
 @router.post("/session", response_model=SessionResponse)
 def start_session(request: SessionRequest) -> SessionResponse:
     client = get_anthropic_client()
-    session_id = create_session(client, settings.environment_id)
+
+    agent_id = None
+    vault_ids = None
+    if request.agent_type == "hex" and settings.hex_agent_id:
+        from app.core.agent import HEX_AGENT_ID
+        agent_id = HEX_AGENT_ID
+        if settings.hex_vault_id:
+            vault_ids = [settings.hex_vault_id]
+
+    session_id = create_session(client, settings.environment_id, agent_id=agent_id, vault_ids=vault_ids)
     _session_users[session_id] = request.user_id
 
     upsert_user(request.user_id)
