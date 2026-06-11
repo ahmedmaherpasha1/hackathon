@@ -1,11 +1,13 @@
+import json
 import logging
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 
 from app.config import settings
 from app.core.agent import get_anthropic_client
 from app.models.schemas import ChatRequest, ChatResponse, SessionRequest, SessionResponse
-from app.services.session_manager import create_session, send_message_and_collect
+from app.services.session_manager import create_session, send_message_and_collect, stream_message
 from app.services.persistence import (
     get_session_messages,
     get_user_sessions,
@@ -61,6 +63,27 @@ def send_message(request: ChatRequest) -> ChatResponse:
     except Exception as exc:
         logger.exception("Error during chat")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/stream")
+def stream_chat(request: ChatRequest):
+    """SSE endpoint — streams agent messages as they arrive."""
+    client = get_anthropic_client()
+    user_id = _session_users.get(request.session_id, "default")
+    save_message(request.session_id, "user", request.message)
+
+    def event_generator():
+        try:
+            for msg in stream_message(client, request.session_id, request.message, user_id=user_id):
+                save_message(request.session_id, msg.role, msg.text, msg.tool_name)
+                data = json.dumps({"role": msg.role, "text": msg.text, "tool_name": msg.tool_name})
+                yield f"data: {data}\n\n"
+            yield "data: [DONE]\n\n"
+        except Exception as exc:
+            logger.exception("Stream error")
+            yield f"data: {json.dumps({'role': 'error', 'text': str(exc), 'tool_name': None})}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 @router.get("/sessions/{user_id}")

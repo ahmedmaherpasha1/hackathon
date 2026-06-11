@@ -191,6 +191,14 @@
             color: #4A90D9;
         }
         .message.tool_result .tool-label { color: #22c55e; }
+        .message.status {
+            align-self: flex-start;
+            background: #f0f7ff;
+            border: 1px solid #c8ddf0;
+            color: #4A90D9;
+            font-size: 12px;
+            padding: 8px 12px;
+        }
         .loading {
             align-self: flex-start;
             padding: 12px 16px;
@@ -449,6 +457,7 @@
         <header>
             <h1>Analytics Agent</h1>
             <div class="header-right">
+                <button id="new-chat-btn" onclick="newChat()" style="display:none; padding:6px 14px; background:#4A90D9; color:white; border:none; border-radius:8px; font-size:12px; cursor:pointer;">New Chat</button>
                 <span id="status" class="status">No session</span>
             </div>
         </header>
@@ -808,6 +817,7 @@
                 document.getElementById('chat-container').style.display = 'flex';
                 document.getElementById('status').textContent = 'Connected';
                 document.getElementById('status').className = 'status connected';
+                document.getElementById('new-chat-btn').style.display = 'inline-block';
                 document.getElementById('user-input').focus();
 
                 const propId = selectedProperty || localStorage.getItem('ga_property');
@@ -835,6 +845,18 @@
             }
         }
 
+        async function newChat() {
+            sessionId = null;
+            document.getElementById('messages').innerHTML = '';
+            document.getElementById('chat-container').style.display = 'none';
+            document.getElementById('setup').style.display = 'flex';
+            document.getElementById('status').textContent = 'No session';
+            document.getElementById('status').className = 'status';
+            document.getElementById('new-chat-btn').style.display = 'none';
+            document.getElementById('start-btn').disabled = false;
+            document.getElementById('start-btn').textContent = 'Start Chat';
+        }
+
         async function sendMessage() {
             const input = document.getElementById('user-input');
             const text = input.value.trim();
@@ -847,32 +869,61 @@
             sendBtn.disabled = true;
             input.disabled = true;
 
-            const loading = document.createElement('div');
-            loading.className = 'loading';
-            loading.textContent = 'Agent is thinking';
-            document.getElementById('messages').appendChild(loading);
+            // Status indicator that updates live
+            const statusEl = document.createElement('div');
+            statusEl.className = 'loading';
+            statusEl.textContent = 'Agent is thinking';
+            document.getElementById('messages').appendChild(statusEl);
             scrollToBottom();
 
             try {
-                const res = await fetch('/api/v1/chat/send', {
+                const res = await fetch('/api/v1/chat/stream', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({session_id: sessionId, message: text}),
                 });
 
-                loading.remove();
-
                 if (!res.ok) {
+                    statusEl.remove();
                     const err = await safeJson(res);
                     throw new Error(err.detail || 'Request failed');
                 }
 
-                const data = await safeJson(res);
-                for (const msg of (data.messages || [])) {
-                    addMessage(msg.role, msg.text, msg.tool_name);
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const {done, value} = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, {stream: true});
+
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();
+
+                    for (const line of lines) {
+                        if (!line.startsWith('data: ')) continue;
+                        const payload = line.slice(6);
+                        if (payload === '[DONE]') continue;
+                        try {
+                            const msg = JSON.parse(payload);
+                            if (msg.role === 'status') {
+                                statusEl.textContent = msg.text;
+                                scrollToBottom();
+                            } else if (msg.role === 'error') {
+                                statusEl.remove();
+                                addMessage('assistant', 'Error: ' + msg.text);
+                            } else {
+                                // Remove status on first real message if still showing
+                                if (statusEl.parentNode) statusEl.remove();
+                                addMessage(msg.role, msg.text, msg.tool_name);
+                            }
+                        } catch (e) {}
+                    }
                 }
+                if (statusEl.parentNode) statusEl.remove();
             } catch (e) {
-                loading.remove();
+                if (statusEl.parentNode) statusEl.remove();
                 if (e.message.includes('waiting on responses') || e.message.includes('400')) {
                     addMessage('assistant', 'Session expired. Reconnecting...');
                     await startSession();
@@ -955,6 +1006,7 @@
                         document.getElementById('chat-container').style.display = 'flex';
                         document.getElementById('status').textContent = 'Restored';
                         document.getElementById('status').className = 'status connected';
+                        document.getElementById('new-chat-btn').style.display = 'inline-block';
                         await loadHistory(sessionId);
                         document.getElementById('user-input').focus();
                         return;
