@@ -11,12 +11,21 @@ from app.core.clickhouse import close_client
 from app.routers import analytics, chat, composio
 
 logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.routers.chat import _session_users
+    from app.services.persistence import ensure_tables, get_active_sessions
+
+    ensure_tables()
+    for s in get_active_sessions():
+        _session_users[s["session_id"]] = s["user_id"]
+    logger.info("Restored %d session mappings from ClickHouse", len(_session_users))
+
     yield
     close_client()
 

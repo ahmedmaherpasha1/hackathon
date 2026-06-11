@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.services import composio_service
+from app.services.persistence import delete_connection, get_user_connections, save_connection
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/composio", tags=["composio"])
@@ -40,9 +41,30 @@ class GaAccountsRequest(BaseModel):
 def get_connect_link(request: ConnectRequest) -> ConnectResponse:
     try:
         url = composio_service.get_connect_link(request.user_id, request.toolkit)
+        save_connection(request.user_id, request.toolkit)
         return ConnectResponse(connect_url=url, toolkit=request.toolkit)
     except Exception as exc:
         logger.exception("Failed to generate connect link")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/connections/{user_id}")
+def list_connections(user_id: str) -> list[str]:
+    return get_user_connections(user_id)
+
+
+class DisconnectRequest(BaseModel):
+    user_id: str
+    toolkit: str
+
+
+@router.post("/disconnect")
+def disconnect_app(request: DisconnectRequest) -> dict:
+    try:
+        delete_connection(request.user_id, request.toolkit)
+        return {"status": "disconnected", "toolkit": request.toolkit}
+    except Exception as exc:
+        logger.exception("Failed to disconnect app")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
@@ -53,9 +75,19 @@ def list_ga_accounts(request: GaAccountsRequest) -> dict:
         result = composio_service.execute_tool(
             request.user_id,
             "GOOGLE_ANALYTICS_LIST_ACCOUNT_SUMMARIES",
-            {},
+            {"pageSize": 200},
         )
-        return {"raw": result}
+        logger.info(
+            "GA accounts result: error=%s, data_type=%s",
+            result["error"],
+            type(result["data"]).__name__,
+        )
+
+        if not result["error"] and result["data"]:
+            return {"accounts": result["data"], "error": None}
+
+        error_msg = result["error"] or "No accounts returned. Try re-authorizing via Manage Permissions."
+        return {"accounts": None, "error": error_msg}
     except Exception as exc:
         logger.exception("Failed to list GA accounts")
         raise HTTPException(status_code=500, detail=str(exc)) from exc

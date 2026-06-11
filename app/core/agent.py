@@ -22,7 +22,20 @@ def execute_custom_tool(tool_name: str, tool_input: dict, user_id: str = "defaul
         action = tool_input["action"]
         params = tool_input.get("params", {})
         logger.info("Executing Composio action %s for user %s", action, user_id)
-        return execute_tool(user_id, action, params)
+        result = execute_tool(user_id, action, params)
+        return json.dumps(result, default=str)
+
+    if tool_name == "ga_sync_to_clickhouse":
+        from app.services.ga_sync import sync_ga_report
+        return json.dumps(sync_ga_report(
+            user_id=user_id,
+            property_id=tool_input["property_id"],
+            start_date=tool_input["start_date"],
+            end_date=tool_input["end_date"],
+            dimensions=tool_input.get("dimensions", ["date"]),
+            metrics=tool_input.get("metrics", ["activeUsers", "sessions", "screenPageViews"]),
+            table_name=tool_input.get("table_name", "ga_traffic"),
+        ), default=str)
 
     ch = get_client()
 
