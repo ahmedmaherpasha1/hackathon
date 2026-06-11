@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics Agent</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f1117;
+            color: #e0e0e0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            padding: 12px 24px;
+            background: #1a1b23;
+            border-bottom: 1px solid #2a2b35;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        header h1 { font-size: 18px; font-weight: 600; }
+        .header-right {
+            margin-left: auto;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .status {
+            font-size: 13px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            background: #2a2b35;
+        }
+        .status.connected { background: #1a3a2a; color: #4ade80; }
+        .connect-btn {
+            padding: 6px 14px;
+            background: #2a2b35;
+            color: #e0e0e0;
+            border: 1px solid #3a3b45;
+            border-radius: 8px;
+            font-size: 13px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .connect-btn:hover { background: #3a3b45; }
+        .connect-btn.connected-app {
+            border-color: #4ade80;
+            color: #4ade80;
+        }
+        .connect-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: #666;
+        }
+        .connect-dot.active { background: #4ade80; }
+
+        #setup {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+            gap: 20px;
+            padding: 24px;
+        }
+        #setup h2 { font-size: 24px; margin-bottom: 4px; }
+        #setup p { color: #888; font-size: 14px; max-width: 500px; text-align: center; }
+        .setup-apps {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+            max-width: 600px;
+        }
+        .app-card {
+            padding: 16px 20px;
+            background: #1a1b23;
+            border: 1px solid #2a2b35;
+            border-radius: 12px;
+            cursor: pointer;
+            text-align: center;
+            min-width: 160px;
+            transition: border-color 0.2s;
+        }
+        .app-card:hover { border-color: #6366f1; }
+        .app-card.connected { border-color: #4ade80; }
+        .app-card h3 { font-size: 14px; margin-bottom: 4px; }
+        .app-card p { font-size: 12px; color: #888; }
+        .app-card .app-status {
+            font-size: 11px;
+            margin-top: 8px;
+            color: #666;
+        }
+        .app-card.connected .app-status { color: #4ade80; }
+        #start-btn {
+            padding: 12px 32px;
+            background: #6366f1;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            cursor: pointer;
+            margin-top: 8px;
+        }
+        #start-btn:hover { background: #5558e6; }
+        #start-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        #chat-container { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .message {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            font-size: 14px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .message.user {
+            align-self: flex-end;
+            background: #6366f1;
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+        .message.assistant {
+            align-self: flex-start;
+            background: #1a1b23;
+            border: 1px solid #2a2b35;
+            border-bottom-left-radius: 4px;
+        }
+        .message.tool_use, .message.tool_result {
+            align-self: flex-start;
+            background: #1a2332;
+            border: 1px solid #1e3a5f;
+            font-family: 'SF Mono', Monaco, Consolas, monospace;
+            font-size: 12px;
+            max-width: 90%;
+        }
+        .tool-label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+            color: #60a5fa;
+        }
+        .message.tool_result .tool-label { color: #4ade80; }
+
+        .loading {
+            align-self: flex-start;
+            padding: 12px 16px;
+            color: #888;
+            font-size: 14px;
+        }
+        .loading::after {
+            content: '';
+            animation: dots 1.5s infinite;
+        }
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60%, 100% { content: '...'; }
+        }
+
+        #input-area {
+            padding: 16px 24px;
+            background: #1a1b23;
+            border-top: 1px solid #2a2b35;
+            display: flex;
+            gap: 12px;
+        }
+        #input-area textarea {
+            flex: 1;
+            padding: 10px 14px;
+            background: #0f1117;
+            border: 1px solid #2a2b35;
+            border-radius: 8px;
+            color: #e0e0e0;
+            font-size: 14px;
+            font-family: inherit;
+            resize: none;
+            min-height: 44px;
+            max-height: 120px;
+        }
+        #input-area textarea:focus { outline: none; border-color: #6366f1; }
+        #send-btn {
+            padding: 10px 20px;
+            background: #6366f1;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            align-self: flex-end;
+        }
+        #send-btn:hover { background: #5558e6; }
+        #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Analytics Agent</h1>
+        <div class="header-right">
+            <button class="connect-btn" id="ga-header-btn" onclick="connectApp('google_analytics')" style="display:none;">
+                <span class="connect-dot" id="ga-dot"></span>
+                Google Analytics
+            </button>
+            <span id="status" class="status">No session</span>
+        </div>
+    </header>
+
+    <div id="setup">
+        <h2>Analytics Agent</h2>
+        <p>Connect your apps, then start chatting. The agent can query your ClickHouse database and access your connected external services.</p>
+
+        <div class="setup-apps">
+            <div class="app-card" id="card-google_analytics" onclick="connectApp('google_analytics')">
+                <h3>Google Analytics</h3>
+                <p>Traffic, users, conversions</p>
+                <div class="app-status">Click to connect</div>
+            </div>
+        </div>
+
+        <div id="property-picker" style="display:none; width:100%; max-width:500px;">
+            <label style="font-size:14px; color:#ccc; margin-bottom:6px; display:block;">Select GA Property to focus on:</label>
+            <select id="ga-property-select" style="width:100%; padding:10px 14px; background:#1a1b23; border:1px solid #2a2b35; border-radius:8px; color:#e0e0e0; font-size:14px;">
+                <option value="">Loading properties...</option>
+            </select>
+        </div>
+
+        <button id="start-btn" onclick="startSession()">Start Chat</button>
+    </div>
+
+    <div id="chat-container">
+        <div id="messages"></div>
+        <div id="input-area">
+            <textarea id="user-input" placeholder="Ask about your data..." rows="1"
+                onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendMessage();}"></textarea>
+            <button id="send-btn" onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+
+    <script>
+        let sessionId = null;
+        let selectedProperty = null;
+        const connectedApps = new Set();
+
+        // Generate or retrieve user ID
+        function getUserId() {
+            let uid = localStorage.getItem('analytics_user_id');
+            if (!uid) {
+                uid = 'user_' + crypto.randomUUID().slice(0, 8);
+                localStorage.setItem('analytics_user_id', uid);
+            }
+            return uid;
+        }
+
+        async function connectApp(toolkit) {
+            const userId = getUserId();
+            try {
+                const res = await fetch('/api/v1/composio/connect', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({user_id: userId, toolkit: toolkit}),
+                });
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.detail || 'Failed to get connect link');
+                }
+                const data = await res.json();
+                // Open OAuth in new window
+                const popup = window.open(data.connect_url, '_blank', 'width=600,height=700');
+
+                // Mark as connected after user presumably completes OAuth
+                const card = document.getElementById('card-' + toolkit);
+                if (card) {
+                    card.querySelector('.app-status').textContent = 'Connecting...';
+                }
+
+                // Poll for popup close
+                const check = setInterval(() => {
+                    if (popup && popup.closed) {
+                        clearInterval(check);
+                        markConnected(toolkit);
+                    }
+                }, 1000);
+            } catch (e) {
+                alert('Error: ' + e.message);
+            }
+        }
+
+        function markConnected(toolkit) {
+            connectedApps.add(toolkit);
+            const card = document.getElementById('card-' + toolkit);
+            if (card) {
+                card.classList.add('connected');
+                card.querySelector('.app-status').textContent = 'Connected';
+            }
+            const dot = document.getElementById('ga-dot');
+            const btn = document.getElementById('ga-header-btn');
+            if (toolkit === 'google_analytics' && dot) {
+                dot.classList.add('active');
+                btn.classList.add('connected-app');
+            }
+            if (toolkit === 'google_analytics') {
+                loadGaProperties();
+            }
+        }
+
+        async function loadGaProperties() {
+            const userId = getUserId();
+            const picker = document.getElementById('property-picker');
+            const select = document.getElementById('ga-property-select');
+            picker.style.display = 'block';
+            select.innerHTML = '<option value="">Loading properties...</option>';
+
+            try {
+                const res = await fetch('/api/v1/composio/ga/accounts', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({user_id: userId}),
+                });
+                if (!res.ok) throw new Error('Failed to load GA accounts');
+                const data = await res.json();
+
+                // Parse the response to extract accounts and properties
+                let raw = data.raw;
+                if (typeof raw === 'string') raw = JSON.parse(raw);
+
+                select.innerHTML = '<option value="">-- Select a property --</option>';
+
+                // Handle different response structures
+                const summaries = raw.accountSummaries || raw.account_summaries || raw.data?.accountSummaries || [];
+                if (summaries.length === 0) {
+                    // Try to find properties in a flat structure
+                    select.innerHTML = '<option value="">No properties found. Try asking the agent to list accounts.</option>';
+                    return;
+                }
+
+                for (const account of summaries) {
+                    const accountName = account.displayName || account.name || account.account || 'Unknown';
+                    const properties = account.propertySummaries || account.property_summaries || [];
+                    for (const prop of properties) {
+                        const propName = prop.displayName || prop.property || 'Unknown';
+                        const propId = prop.property || prop.name || '';
+                        const opt = document.createElement('option');
+                        opt.value = propId;
+                        opt.textContent = accountName + ' / ' + propName + ' (' + propId + ')';
+                        select.appendChild(opt);
+                    }
+                }
+
+                select.onchange = () => {
+                    selectedProperty = select.value;
+                    const selectedText = select.options[select.selectedIndex]?.textContent || '';
+                    if (selectedProperty) {
+                        localStorage.setItem('ga_property', selectedProperty);
+                        localStorage.setItem('ga_property_name', selectedText);
+                    }
+                };
+
+                // Restore previous selection
+                const saved = localStorage.getItem('ga_property');
+                if (saved) {
+                    select.value = saved;
+                    selectedProperty = saved;
+                }
+            } catch (e) {
+                select.innerHTML = '<option value="">Could not load properties - connect GA first</option>';
+            }
+        }
+
+        async function startSession() {
+            const btn = document.getElementById('start-btn');
+            btn.disabled = true;
+            btn.textContent = 'Starting...';
+
+            const userId = getUserId();
+
+            try {
+                const res = await fetch('/api/v1/chat/session', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({user_id: userId}),
+                });
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.detail || 'Failed to create session');
+                }
+                const data = await res.json();
+                sessionId = data.session_id;
+
+                document.getElementById('setup').style.display = 'none';
+                document.getElementById('chat-container').style.display = 'flex';
+                document.getElementById('status').textContent = 'Connected';
+                document.getElementById('status').className = 'status connected';
+                document.getElementById('ga-header-btn').style.display = 'flex';
+                document.getElementById('user-input').focus();
+
+                // If a GA property is selected, send context to the agent
+                const propId = selectedProperty || localStorage.getItem('ga_property');
+                const propName = localStorage.getItem('ga_property_name');
+                if (propId) {
+                    fetch('/api/v1/chat/send', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            session_id: sessionId,
+                            message: `[CONTEXT] The user has connected Google Analytics and selected property: ${propName || propId} (ID: ${propId}). Use this property ID for all GA queries unless they specify otherwise. Do not repeat this context back to the user - just acknowledge briefly that you are ready.`,
+                        }),
+                    }).then(r => r.json()).then(data => {
+                        for (const msg of data.messages) {
+                            if (msg.role === 'assistant') addMessage(msg.role, msg.text, msg.tool_name);
+                        }
+                    }).catch(() => {});
+                }
+            } catch (e) {
+                alert('Error: ' + e.message);
+                btn.disabled = false;
+                btn.textContent = 'Start Chat';
+            }
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('user-input');
+            const text = input.value.trim();
+            if (!text || !sessionId) return;
+
+            input.value = '';
+            addMessage('user', text);
+
+            const sendBtn = document.getElementById('send-btn');
+            sendBtn.disabled = true;
+            input.disabled = true;
+
+            const loading = document.createElement('div');
+            loading.className = 'loading';
+            loading.textContent = 'Agent is thinking';
+            document.getElementById('messages').appendChild(loading);
+            scrollToBottom();
+
+            try {
+                const res = await fetch('/api/v1/chat/send', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({session_id: sessionId, message: text}),
+                });
+
+                loading.remove();
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.detail || 'Request failed');
+                }
+
+                const data = await res.json();
+                for (const msg of data.messages) {
+                    addMessage(msg.role, msg.text, msg.tool_name);
+                }
+            } catch (e) {
+                loading.remove();
+                if (e.message.includes('waiting on responses') || e.message.includes('400')) {
+                    addMessage('assistant', 'Session expired. Reconnecting...');
+                    await startSession();
+                    return;
+                }
+                addMessage('assistant', 'Error: ' + e.message);
+            }
+
+            sendBtn.disabled = false;
+            input.disabled = false;
+            input.focus();
+        }
+
+        function addMessage(role, text, toolName) {
+            const container = document.getElementById('messages');
+            const div = document.createElement('div');
+            div.className = 'message ' + role;
+
+            if (toolName && (role === 'tool_use' || role === 'tool_result')) {
+                const label = document.createElement('div');
+                label.className = 'tool-label';
+                label.textContent = role === 'tool_use'
+                    ? 'Tool: ' + toolName
+                    : 'Result: ' + toolName;
+                div.appendChild(label);
+
+                let displayText = text;
+                try {
+                    const parsed = JSON.parse(text);
+                    displayText = JSON.stringify(parsed, null, 2);
+                } catch (e) {}
+                const content = document.createElement('div');
+                content.textContent = displayText;
+                div.appendChild(content);
+            } else {
+                div.textContent = text;
+            }
+
+            container.appendChild(div);
+            scrollToBottom();
+        }
+
+        function scrollToBottom() {
+            const m = document.getElementById('messages');
+            m.scrollTop = m.scrollHeight;
+        }
+    </script>
+</body>
+</html>
